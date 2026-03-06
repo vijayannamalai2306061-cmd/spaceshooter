@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Shooter</title>
+
+<style>
+body{ margin:0; overflow:hidden; }
+
+#score{
+position:absolute;
+top:10px;
+left:10px;
+font-size:24px;
+color:white;
+font-family:Arial;
+}
+
+#gameOver{
+position:absolute;
+top:45%;
+left:50%;
+transform:translate(-50%,-50%);
+font-size:60px;
+color:red;
+display:none;
+font-family:Arial;
+}
+
+#restartBtn{
+position:absolute;
+top:60%;
+left:50%;
+transform:translate(-50%,-50%);
+padding:15px 40px;
+font-size:20px;
+background:red;
+color:white;
+border:none;
+display:none;
+}
+
+canvas{ display:block; }
+</style>
+</head>
+
+<body>
+
+<div id="score">Score: 0</div>
+<div id="gameOver">GAME OVER</div>
+<button id="restartBtn">Restart</button>
+
+<canvas id="game"></canvas>
+
+<script>
+
+const canvas = document.getElementById("game")
+const ctx = canvas.getContext("2d")
+
+canvas.width = window.innerWidth
+canvas.height = window.innerHeight
+
+let score=0
+let gameRunning=true
+
+// background image
+let bg=new Image()
+bg.src="background.png"
+
+let bgY=0
+let bgSpeed=0.5
+
+// player
+let jet=new Image()
+jet.src="jet.png"
+
+let player={
+x:canvas.width/2-60,
+y:canvas.height-150,
+width:120,
+height:120,
+speed:5
+}
+
+// enemies
+let enemyImages=[]
+for(let i=1;i<=5;i++){
+let img=new Image()
+img.src="enemy"+i+".png"
+enemyImages.push(img)
+}
+
+let enemies=[]
+let bullets=[]
+let explosions=[]
+
+// boss
+let boss=null
+
+// bullet colors
+let colors=["red","blue","green"]
+let colorIndex=0
+
+// keyboard
+let keys={}
+document.addEventListener("keydown",e=>keys[e.key]=true)
+document.addEventListener("keyup",e=>keys[e.key]=false)
+
+// mobile touch
+canvas.addEventListener("touchstart",shoot)
+canvas.addEventListener("touchmove",touchMove)
+
+function touchMove(e){
+
+let touch=e.touches[0]
+
+player.x=touch.clientX-player.width/2
+player.y=touch.clientY-player.height/2
+
+}
+
+// shoot
+function shoot(){
+
+if(!gameRunning) return
+
+let color=colors[colorIndex]
+colorIndex++
+if(colorIndex>=colors.length) colorIndex=0
+
+bullets.push({
+x:player.x+player.width/2,
+y:player.y,
+color:color
+})
+
+}
+
+// desktop shoot
+document.addEventListener("keydown",e=>{
+if(e.key==" ") shoot()
+})
+
+// player movement
+function movePlayer(){
+
+if(keys["ArrowLeft"]) player.x-=player.speed
+if(keys["ArrowRight"]) player.x+=player.speed
+if(keys["ArrowUp"]) player.y-=player.speed
+if(keys["ArrowDown"]) player.y+=player.speed
+
+if(player.x<0)player.x=0
+if(player.x>canvas.width-player.width)player.x=canvas.width-player.width
+if(player.y<0)player.y=0
+if(player.y>canvas.height-player.height)player.y=canvas.height-player.height
+}
+
+// moving background
+function drawBackground(){
+
+bgY+=bgSpeed
+if(bgY>=canvas.height)bgY=0
+
+ctx.drawImage(bg,0,bgY,canvas.width,canvas.height)
+ctx.drawImage(bg,0,bgY-canvas.height,canvas.width,canvas.height)
+}
+
+// draw player
+function drawPlayer(){
+ctx.drawImage(jet,player.x,player.y,player.width,player.height)
+}
+
+// bullets
+function drawBullets(){
+
+bullets.forEach((b,i)=>{
+
+b.y-=10
+
+ctx.fillStyle=b.color
+
+ctx.beginPath()
+ctx.moveTo(b.x,b.y)
+ctx.lineTo(b.x-12,b.y+35)
+ctx.lineTo(b.x+12,b.y+35)
+ctx.fill()
+
+if(b.y<0) bullets.splice(i,1)
+
+})
+}
+
+// spawn enemy
+function spawnEnemy(){
+
+if(!gameRunning) return
+
+let size=90
+let img=enemyImages[Math.floor(Math.random()*enemyImages.length)]
+
+enemies.push({
+x:Math.random()*(canvas.width-size),
+y:-size,
+width:size,
+height:size,
+speed:2,
+image:img
+})
+
+}
+
+// explosions
+function drawExplosions(){
+
+explosions.forEach((ex,i)=>{
+
+ctx.fillStyle="orange"
+ctx.beginPath()
+ctx.arc(ex.x,ex.y,ex.radius,0,Math.PI*2)
+ctx.fill()
+
+ex.radius+=2
+
+if(ex.radius>30) explosions.splice(i,1)
+
+})
+}
+
+// enemies
+function drawEnemies(){
+
+enemies.forEach((e,ei)=>{
+
+e.y+=e.speed
+
+ctx.drawImage(e.image,e.x,e.y,e.width,e.height)
+
+// collision with player
+if(
+player.x<e.x+e.width &&
+player.x+player.width>e.x &&
+player.y<e.y+e.height &&
+player.y+player.height>e.y
+){
+gameOver()
+}
+
+bullets.forEach((b,bi)=>{
+
+if(
+b.x>e.x &&
+b.x<e.x+e.width &&
+b.y>e.y &&
+b.y<e.y+e.height
+){
+
+explosions.push({x:e.x+40,y:e.y+40,radius:5})
+
+enemies.splice(ei,1)
+bullets.splice(bi,1)
+
+score++
+document.getElementById("score").innerText="Score: "+score
+
+// boss appears
+if(score==20 && boss==null){
+spawnBoss()
+}
+
+}
+
+})
+
+})
+
+}
+
+// boss
+function spawnBoss(){
+
+boss={
+x:canvas.width/2-150,
+y:-200,
+width:300,
+height:200,
+speed:1,
+health:20
+}
+
+}
+
+function drawBoss(){
+
+if(!boss) return
+
+boss.y+=boss.speed
+
+ctx.fillStyle="purple"
+ctx.fillRect(boss.x,boss.y,boss.width,boss.height)
+
+bullets.forEach((b,bi)=>{
+
+if(
+b.x>boss.x &&
+b.x<boss.x+boss.width &&
+b.y>boss.y &&
+b.y<boss.y+boss.height
+){
+
+boss.health--
+bullets.splice(bi,1)
+
+if(boss.health<=0){
+boss=null
+score+=10
+}
+
+}
+
+})
+
+}
+
+// game over
+function gameOver(){
+
+gameRunning=false
+document.getElementById("gameOver").style.display="block"
+document.getElementById("restartBtn").style.display="block"
+
+}
+
+// restart
+document.getElementById("restartBtn").onclick=function(){
+
+score=0
+bullets=[]
+enemies=[]
+boss=null
+gameRunning=true
+
+player.x=canvas.width/2-60
+player.y=canvas.height-150
+
+document.getElementById("score").innerText="Score: 0"
+document.getElementById("gameOver").style.display="none"
+document.getElementById("restartBtn").style.display="none"
+
+}
+
+// main loop
+function gameLoop(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height)
+
+drawBackground()
+
+if(gameRunning){
+movePlayer()
+drawBullets()
+drawEnemies()
+drawBoss()
+}
+
+drawPlayer()
+drawExplosions()
+
+requestAnimationFrame(gameLoop)
+
+}
+
+gameLoop()
+
+setInterval(spawnEnemy,1500)
+
+</script>
+
+</body>
+</html>
